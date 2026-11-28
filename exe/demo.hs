@@ -6,6 +6,7 @@ import Control.Monad.Reader
 import Data.Functor
 import Data.Functor.Misc (Const2 (..))
 import Data.Map.Strict qualified as M
+import Data.Ord
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
 import Reflex
@@ -27,7 +28,30 @@ main = do
         eInput <- asks (.eInput)
         size@(dHeight, dWidth) <- asks (.size)
 
-        dChildHeight :: Dynamic t Int <- count eInput
+        dChildHeight :: Dynamic t Int <-
+          accumMDyn
+            ( \x y -> do
+                height <- sample $ current dHeight
+                pure $ clamp (0, height - 2) $ x + y
+            )
+            (5 :: Int)
+            ( leftmost
+                [ ffilter (== KeyPress KUp []) eInput $> -1
+                , ffilter (== KeyPress KDown []) eInput $> 1
+                ]
+            )
+        dChildWidth :: Dynamic t Int <-
+          accumMDyn
+            ( \x y -> do
+                width <- sample $ current dWidth
+                pure $ clamp (0, width - 2) $ x + y
+            )
+            (5 :: Int)
+            ( leftmost
+                [ ffilter (== KeyPress KLeft []) eInput $> -1
+                , ffilter (== KeyPress KRight []) eInput $> 1
+                ]
+            )
 
         let dContainer =
               box
@@ -42,14 +66,27 @@ main = do
                     ( 0
                     , do
                         childHeight <- dChildHeight
-                        pure (childHeight, horizontal (M.fromList [(0, (5, fill 'a')), (1, (10, fill 'b')), (2, (10, fill 'c'))]))
+
+                        pure
+                          ( childHeight
+                          , \dSize@(_, dWidth) -> do
+                              width <- dWidth
+                              childWidth <- dChildWidth
+                              horizontal (M.fromList [(0, (childWidth, fill 'a')), (1, (width - childWidth, fill 'b'))]) dSize
+                          )
                     )
                   ,
                     ( 1
                     , do
                         height <- dHeight
                         childHeight <- dChildHeight
-                        pure (height - childHeight, horizontal (M.fromList [(0, (5, fill 'd')), (1, (10, fill 'e')), (2, (10, fill 'f'))]))
+                        pure
+                          ( height - childHeight
+                          , \dSize@(_, dWidth) -> do
+                              width <- dWidth
+                              childWidth <- dChildWidth
+                              horizontal (M.fromList [(0, (childWidth, fill 'c')), (1, (width - childWidth, fill 'd'))]) dSize
+                          )
                     )
                   ]
         pure (dContainer, void $ ffilter (== KeyPress (KChar 'c') [Ctrl]) eInput)
