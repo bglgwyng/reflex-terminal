@@ -1,7 +1,9 @@
+{-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE ImpredicativeTypes #-}
 
 module Reflex.Terminal.Image (
-  Renderer,
+  HasSize (..),
+  Image,
   box,
   horizontal,
   vertical,
@@ -9,67 +11,78 @@ module Reflex.Terminal.Image (
 )
 where
 
-import Control.Exception.Base
-import Control.Monad.Reader
+import Control.Arrow
 import Data.Map.Strict qualified as M
 import Data.Text qualified as T
 import Data.Text.IO ()
+import Data.Traversable
 import Reflex
+import Reflex.Network
+import Reflex.Terminal.Context (HasSize (..))
 import Reflex.Terminal.Prelude
 
 type Image t = Dynamic t [Dynamic t T.Text]
-type Renderer t =
-  (Reflex t) =>
-  (Dynamic t Int, Dynamic t Int) -> (Image t)
 
-fill :: (Reflex t) => Char -> Renderer t
+fill :: (Reflex t, HasSize t m) => Char -> m (Image t)
 fill ch = do
-  (dHeight, dWidth) <- ask
+  (dHeight, dWidth) <- askSize
   pure $ dHeight <&> (`replicate` (dWidth <&> T.pack . (`replicate` ch)))
 
-box :: (Reflex t) => Char -> Renderer t -> Renderer t
+box :: forall t m a. (Reflex t, HasSize t m) => Char -> m (Image t, a) -> m (Image t, a)
 box char body = do
-  (dHeight, dWidth) <- ask
-  pure do
-    height <- dHeight
-    assert (height >= 2) (pure ())
-    let horizontalBar = dWidth <&> T.pack . (`replicate` char)
-    ( cons horizontalBar . (`snoc` horizontalBar)
-        <$> fmap (fmap (T.cons char . (`T.snoc` char)))
-        <$> (body (dHeight - 2, dWidth - 2))
-      )
+  (dHeight :: Dynamic t Int, dWidth) <- askSize
+  let horizontalBar = dWidth <&> T.pack . (`replicate` char)
+
+  first
+    ( fmap
+        ( ( cons horizontalBar . (`snoc` horizontalBar)
+              <$> fmap (fmap (T.cons char . (`T.snoc` char)))
+          )
+        )
+    )
+    <$> localSize (dHeight - 2, dWidth - 2) body
 
 -- TODO: add clipping
-horizontal :: forall t k. (Reflex t) => M.Map k (Int, Renderer t) -> Renderer t
-horizontal children = do
-  (dHeight, dWidth) <- ask
-  let bodyWidth = sum $ fst <$> M.elems children
-      dPadWidth = dWidth - pure bodyWidth
-      dPadding = (`replicate` ((`T.replicate` " ") <$> dPadWidth)) <$> dHeight
+horizontal ::
+  forall t m k.
+  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m) =>
+  Dynamic t (M.Map k (Int, m (Image t))) -> m ((Image t))
+horizontal dChildren = do
+  (dHeight, dWidth) <- askSize
 
-  pure $
-    foldr1
-      concatHorizontal
-      ( M.elems children <&> \(width, child) -> do
-          child (dHeight, pure width)
-      )
-      `concatHorizontal` dPadding
+  -- TODO: use `switchHold`?
+  eUpdate <-
+    networkView $
+      dChildren `ffor` \children -> do
+        let bodyWidth = sum $ fst <$> M.elems children
+            dPadWidth = dWidth - pure bodyWidth
+            dPadding = (`replicate` ((`T.replicate` " ") <$> dPadWidth)) <$> dHeight
+
+        (`concatHorizontal` dPadding)
+          . foldr1 concatHorizontal
+          <$> for (M.elems children) \(width, child) -> do
+            localSize ((dHeight, pure width)) child
+
+  join <$> holdDyn mempty eUpdate
  where
   concatHorizontal = zipDynWith (zipWith (<>))
 
 -- TODO: add clipping
-vertical :: (Reflex t) => Dynamic t (M.Map k (Int, Renderer t)) -> Renderer t
+vertical ::
+  forall t m k.
+  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m) =>
+  Dynamic t (M.Map k (Int, m (Image t))) -> m (Image t)
 vertical dChildren = do
-  (dHeight, dWidth) <- ask
-  let bodyHeight = sum . fmap fst . M.elems <$> dChildren
-      dPadHeight = dHeight - bodyHeight
-      dPadding = (`replicate` ((`T.replicate` " ") <$> dWidth)) <$> dPadHeight
-  pure $ do
-    children <- dChildren
-    ( join
-        <$> distributeListOverDyn
-          ( (M.elems children) <&> \(height, child) -> do
-              child (pure height, dWidth)
-          )
-      )
-      <> dPadding
+  (dHeight, dWidth) <- askSize
+
+  eUpdate <-
+    networkView $
+      dChildren `ffor` \children -> do
+        let bodyHeight = sum $ fst <$> M.elems children
+            dPadHeight = dHeight - pure bodyHeight
+            dPadding = (`replicate` ((`T.replicate` " ") <$> dWidth)) <$> dPadHeight
+        (<> dPadding) . fmap join . distributeListOverDyn
+          <$> for (M.elems children) \(height, child) -> do
+            localSize ((pure height, dWidth)) child
+
+  join <$> holdDyn mempty eUpdate
