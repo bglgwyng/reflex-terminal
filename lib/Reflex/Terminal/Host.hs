@@ -1,17 +1,16 @@
 module Reflex.Terminal.Host (runTerminal, TerminalContext (..)) where
 
 import Conduit
+import Control.Arrow
 import Control.Concurrent hiding (yield)
 import Control.Exception
 import Control.Monad.Fix
 import Control.Monad.Reader
-import Data.ByteString.Char8 qualified as BS
 import Data.Conduit.Attoparsec
 import Data.Conduit.Handle.Timeout
-import Data.Text qualified as T
+import Data.IntMap.Strict qualified as IM
 import Data.Text.IO qualified as T
 import Data.Text.Internal.Lazy (defaultChunkSize)
-import GHC.IO.Handle qualified as IO
 import Reflex
 import Reflex.Host.Headless
 import Reflex.Network
@@ -88,15 +87,23 @@ runTerminal guest = do
               .| awaitForever (liftIO . triggerInput)
 
       -- TODO: handle SIGTSTP
-      void . networkView $ do
+      void . networkView $
         ddLines <&> \dLines -> do
-          for_ (zip [0 ..] dLines) \(i, dLine) -> do
-            e <-
-              networkView $
-                dLine <&> \line -> liftIO do
-                  setCursorPosition i 0
-                  T.hPutStr stdout line
-            performEvent_ $ e <&> const (liftIO $ hFlush stdout)
+          ePostBuild <- getPostBuild
+
+          let eLines =
+                mergeIntMap . IM.fromList $
+                  zip [0 ..] dLines <&> second \dLine ->
+                    leftmost [updated dLine, tagPromptlyDyn dLine ePostBuild]
+
+          performEvent_ $
+            eLines <&> \lines -> liftIO do
+              T.hPutStr stdout "\ESC[?2026h" -- begin synchronized output
+              for_ (IM.toList lines) \(i, line) -> do
+                setCursorPosition i 0
+                T.hPutStr stdout line
+              T.hPutStr stdout "\ESC[?2026l" -- end synchronized output
+              hFlush stdout
 
       pure eShutdown
 
