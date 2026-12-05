@@ -50,20 +50,18 @@ horizontal ::
 horizontal dChildren = do
   (dHeight, dWidth) <- askSize
 
-  -- TODO: use `switchHold`?
-  eUpdate <-
-    networkView $
-      dChildren `ffor` \children -> do
-        let bodyWidth = sum $ fst <$> M.elems children
-            dPadWidth = dWidth - pure bodyWidth
-            dPadding = (`replicate` ((`T.replicate` " ") <$> dPadWidth)) <$> dHeight
-
+  let build children = do
         (`concatHorizontal` dPadding)
           . foldr1 concatHorizontal
           <$> for (M.elems children) \(width, child) -> do
             localSize ((dHeight, pure width)) child
+       where
+        bodyWidth = sum $ fst <$> M.elems children
+        dPadWidth = dWidth - pure bodyWidth
+        dPadding = (`replicate` ((`T.replicate` " ") <$> dPadWidth)) <$> dHeight
 
-  join <$> holdDyn mempty eUpdate
+  children0 <- sample (current dChildren)
+  join <$> networkHold (build children0) (build <$> updated dChildren)
  where
   concatHorizontal = zipDynWith (zipWith (<>))
 
@@ -75,14 +73,14 @@ vertical ::
 vertical dChildren = do
   (dHeight, dWidth) <- askSize
 
-  eUpdate <-
-    networkView $
-      dChildren `ffor` \children -> do
-        let bodyHeight = sum $ fst <$> M.elems children
-            dPadHeight = dHeight - pure bodyHeight
-            dPadding = (`replicate` ((`T.replicate` " ") <$> dWidth)) <$> dPadHeight
+  let build children = do
         (<> dPadding) . fmap join . distributeListOverDyn
           <$> for (M.elems children) \(height, child) -> do
             localSize ((pure height, dWidth)) child
+       where
+        bodyHeight = sum $ fst <$> M.elems children
+        dPadHeight = dHeight - pure bodyHeight
+        dPadding = (`replicate` ((`T.replicate` " ") <$> dWidth)) <$> dPadHeight
 
-  join <$> holdDyn mempty eUpdate
+  children0 <- sample (current dChildren)
+  join <$> networkHold (build children0) (build <$> updated dChildren)
