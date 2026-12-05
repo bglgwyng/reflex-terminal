@@ -1,15 +1,16 @@
 {-# LANGUAGE ImpredicativeTypes #-}
 
-import Control.Arrow ((>>>))
 import Control.Monad
 import Control.Monad.Reader
 import Data.Functor
-import Data.Functor.Misc (Const2 (..))
 import Data.Map.Strict qualified as M
+import Data.Monoid
 import Data.Ord
-import Data.Text qualified as T
 import Data.Text.IO qualified as T
+import Data.These
+import GHC.Records
 import Reflex
+import Reflex.Host.Headless
 import Reflex.Terminal.Host
 import Reflex.Terminal.Image
 import System.Console.ANSI
@@ -24,73 +25,103 @@ main = do
   if stdoutSupportsANSI
     then do
       useAlternateScreenBuffer
-      runTerminal do
-        eInput <- asks (.eInput)
-        size@(dHeight, dWidth) <- asks (.size)
+      let
+        guest ::
+          ( MonadHeadlessApp t m
+          , MonadReader r m
+          , HasField "eInput" r (Event t KeyPress)
+          , HasSize t m
+          , Reflex t
+          , Monad m
+          ) =>
+          m (Image t, Event t ())
+        guest = do
+          eInput <- asks (.eInput)
 
-        dChildHeight :: Dynamic t Int <-
-          accumMDyn
-            ( \x y -> do
-                height <- sample $ current dHeight
-                pure $ clamp (0, height - 2) $ x + y
-            )
-            (5 :: Int)
-            ( leftmost
-                [ ffilter (== KeyPress KUp []) eInput $> -1
-                , ffilter (== KeyPress KDown []) eInput $> 1
-                ]
-            )
-        dChildWidth :: Dynamic t Int <-
-          accumMDyn
-            ( \x y -> do
-                width <- sample $ current dWidth
-                pure $ clamp (0, width - 2) $ x + y
-            )
-            (5 :: Int)
-            ( leftmost
-                [ ffilter (== KeyPress KLeft []) eInput $> -1
-                , ffilter (== KeyPress KRight []) eInput $> 1
-                ]
-            )
+          box '.' do
+            (dHeight, dWidth) <- askSize
 
-        let dContainer =
-              box
-                '.'
-                (\size -> vertical (children size) size)
-                size
-            children :: (Reflex t) => (Dynamic t Int, Dynamic t Int) -> Dynamic t (M.Map Int ((Int, Renderer t)))
-            children (dHeight, _) =
-              distributeMapOverDynPure $
-                M.fromList
-                  [
-                    ( 0
-                    , do
-                        childHeight <- dChildHeight
-
-                        pure
-                          ( childHeight
-                          , \dSize@(_, dWidth) -> do
-                              width <- dWidth
-                              childWidth <- dChildWidth
-                              horizontal (M.fromList [(0, (childWidth, fill 'a')), (1, (width - childWidth, fill 'b'))]) dSize
+            height <- sample $ current dHeight
+            dChildHeight :: Dynamic t Int <-
+              foldDyn appEndo (height `div` 2) $
+                uncurry (foldl (<>))
+                  <$> alignPromptlyDyn
+                    (Endo . (clamp . (0,)) <$> dHeight)
+                    ( Endo
+                        <$> fmapMaybe
+                          ( \case
+                              KeyPress KUp [] -> Just (subtract 1)
+                              KeyPress KDown [] -> Just (+ 1)
+                              _ -> Nothing
                           )
+                          eInput
                     )
-                  ,
-                    ( 1
-                    , do
-                        height <- dHeight
-                        childHeight <- dChildHeight
-                        pure
-                          ( height - childHeight
-                          , \dSize@(_, dWidth) -> do
-                              width <- dWidth
-                              childWidth <- dChildWidth
-                              horizontal (M.fromList [(0, (childWidth, fill 'c')), (1, (width - childWidth, fill 'd'))]) dSize
+
+            width <- sample $ current dWidth
+            dChildWidth :: Dynamic t Int <-
+              foldDyn appEndo (width `div` 2) $
+                uncurry (foldl (<>))
+                  <$> alignPromptlyDyn
+                    (Endo . (clamp . (0,)) <$> dWidth)
+                    ( Endo
+                        <$> fmapMaybe
+                          ( \case
+                              KeyPress KLeft [] -> Just (subtract 1)
+                              KeyPress KRight [] -> Just (+ 1)
+                              _ -> Nothing
                           )
+                          eInput
                     )
-                  ]
-        pure (dContainer, void $ ffilter (== KeyPress (KChar 'c') [Ctrl]) eInput)
+
+            image <- vertical $
+              do
+                width <- dWidth
+                height <- dHeight
+
+                childHeight <- dChildHeight
+                childWidth <- dChildWidth
+
+                pure $
+                  M.fromList
+                    [
+                      ( 0
+                      ,
+                        ( childHeight
+                        , horizontal $
+                            pure $
+                              M.fromList
+                                [ (0, (childWidth, fill 'a'))
+                                , (1, (width - childWidth, fill 'b'))
+                                ]
+                        )
+                      )
+                    ,
+                      ( 1
+                      ,
+                        ( height - childHeight
+                        , horizontal $
+                            pure $
+                              M.fromList
+                                [ (0, (childWidth, fill 'c'))
+                                , (1, (width - childWidth, fill 'd'))
+                                ]
+                        )
+                      )
+                    ]
+            pure (image, void $ ffilter (== KeyPress (KChar 'c') [Ctrl]) eInput)
+
+      runTerminal guest
       useNormalScreenBuffer
     else do
       T.hPutStrLn stderr "Standard output does not support 'ANSI' escape codes."
       exitFailure
+
+alignPromptlyDyn :: (Reflex t) => Dynamic t a -> Event t b -> Event t (a, Maybe b)
+alignPromptlyDyn d e =
+  pushAlways
+    ( \case
+        This x -> pure (x, Nothing)
+        That y -> sample (current d) <&> (,Just y)
+        These x y -> pure (x, Just y)
+    )
+    (alignEventWithMaybe Just (updated d) e)

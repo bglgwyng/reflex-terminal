@@ -15,6 +15,8 @@ import GHC.IO.Handle qualified as IO
 import Reflex
 import Reflex.Host.Headless
 import Reflex.Network
+import Reflex.Terminal.Context
+import Reflex.Terminal.Image
 import Reflex.Terminal.Prelude
 import System.Console.ANSI
 import System.Console.Input
@@ -23,19 +25,16 @@ import System.IO
 import System.Posix
 import System.Posix.Signals.Exts
 
-data TerminalContext t = TerminalContext
-  { eInput :: Event t KeyPress
-  , size :: (Dynamic t Int, Dynamic t Int)
-  }
-
 runTerminal ::
   ( forall t r m.
     ( MonadHeadlessApp t m
     , MonadReader r m
     , HasField "eInput" r (Event t KeyPress)
-    , HasField "size" r (Dynamic t Int, Dynamic t Int)
+    , HasSize t m
+    , Reflex t
+    , Monad m
     ) =>
-    m (Dynamic t [Dynamic t T.Text], Event t ())
+    m (Image t, Event t ())
   ) ->
   IO ()
 runTerminal guest = do

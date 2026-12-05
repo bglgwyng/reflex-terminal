@@ -31,6 +31,7 @@ library
   import: warnings, languages
   hs-source-dirs: lib
   exposed-modules:
+    Reflex.Terminal.Context
     Reflex.Terminal.Host
     Reflex.Terminal.Image
     Reflex.Terminal.Interval
@@ -103,6 +104,7 @@ executable demo
     reflex-terminal:terminal-input,
     some,
     text ^>=2.1.4,
+    these,
 
   hs-source-dirs: exe
 
