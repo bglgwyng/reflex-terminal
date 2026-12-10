@@ -35,8 +35,8 @@ library
     Reflex.Terminal.Host
     Reflex.Terminal.Image
     Reflex.Terminal.Interval
+    Reflex.Terminal.Paint
     Reflex.Terminal.Rect
-    Reflex.Terminal.Style
 
   other-modules:
     Reflex.Terminal.Prelude
@@ -49,6 +49,7 @@ library
     attoparsec,
     base ^>=4.20.2.0,
     bytestring,
+    colour,
     conduit,
     conduit-extra,
     containers,
