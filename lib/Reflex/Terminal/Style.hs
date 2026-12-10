@@ -1,14 +1,8 @@
-module Reflex.Terminal.Style where
+module Reflex.Terminal.Style (IsStyle (..)) where
 
--- data Style = Style
---   { foregroundColor :: (Color, ColorIntensity),
---     background :: (Color, ColorIntensity),
---     underline :: Underlining,
---     italicized :: Bool
---   }
+import System.Console.ANSI
 
--- toSGR :: Style -> [SGR]
--- toSGR
---   style@Style
---     {
---     } = [SetItalicized style . italicized]
+class IsStyle s where
+  getSGRs :: s -> [SGR]
+  diffSGRs :: s -> s -> [SGR]
+  blankStyle :: s

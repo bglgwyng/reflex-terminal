@@ -17,6 +17,7 @@ import Reflex.Network
 import Reflex.Terminal.Context
 import Reflex.Terminal.Image
 import Reflex.Terminal.Prelude
+import Reflex.Terminal.Style
 import System.Console.ANSI
 import System.Console.Input
 import System.Console.Terminal.Size qualified as TS
@@ -25,6 +26,7 @@ import System.Posix
 import System.Posix.Signals.Exts
 
 runTerminal ::
+  (IsStyle s) =>
   ( forall t r m.
     ( MonadHeadlessApp t m
     , MonadReader r m
@@ -33,7 +35,7 @@ runTerminal ::
     , Reflex t
     , Monad m
     ) =>
-    m (Image t, Event t ())
+    m (Image t s, Event t ())
   ) ->
   IO ()
 runTerminal guest = do
@@ -71,7 +73,7 @@ runTerminal guest = do
 
       (ddLines, eShutdown :: Event t ()) <-
         runReaderT
-          (guest)
+          guest
           ( TerminalContext
               { eInput
               , size = dSize
@@ -99,9 +101,11 @@ runTerminal guest = do
           performEvent_ $
             eLines <&> \lines -> liftIO do
               T.hPutStr stdout "\ESC[?2026h" -- begin synchronized output
-              for_ (IM.toList lines) \(i, line) -> do
+              for_ (IM.toList lines) \(i, spans) -> do
                 setCursorPosition i 0
-                T.hPutStr stdout line
+                for_ spans \Span{style, text} -> do
+                  hSetSGR stdout (getSGRs style)
+                  T.hPutStr stdout text
               T.hPutStr stdout "\ESC[?2026l" -- end synchronized output
               hFlush stdout
 

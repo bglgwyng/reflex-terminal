@@ -2,6 +2,7 @@
 
 import Control.Monad
 import Control.Monad.Reader
+import Data.Colour.Names
 import Data.Functor
 import Data.Map.Strict qualified as M
 import Data.Monoid
@@ -13,6 +14,7 @@ import Reflex
 import Reflex.Host.Headless
 import Reflex.Terminal.Host
 import Reflex.Terminal.Image
+import Reflex.Terminal.Style
 import System.Console.ANSI
 import System.Console.Input
 import System.Exit (exitFailure)
@@ -34,11 +36,11 @@ main = do
           , Reflex t
           , Monad m
           ) =>
-          m (Image t, Event t ())
+          m (Image t BNW, Event t ())
         guest = do
           eInput <- asks (.eInput)
 
-          box '.' do
+          box '.' B do
             (dHeight, dWidth) <- askSize
 
             height <- sample $ current dHeight
@@ -90,8 +92,8 @@ main = do
                         , horizontal $
                             pure $
                               M.fromList
-                                [ (0, (childWidth, fill 'a'))
-                                , (1, (width - childWidth, fill 'b'))
+                                [ (0, (childWidth, fill 'a' B))
+                                , (1, (width - childWidth, fill 'b' W))
                                 ]
                         )
                       )
@@ -102,8 +104,8 @@ main = do
                         , horizontal $
                             pure $
                               M.fromList
-                                [ (0, (childWidth, fill 'c'))
-                                , (1, (width - childWidth, fill 'd'))
+                                [ (0, (childWidth, fill 'c' W))
+                                , (1, (width - childWidth, fill 'd' B))
                                 ]
                         )
                       )
@@ -125,3 +127,16 @@ alignPromptlyDyn d e =
         These x y -> pure (x, Just y)
     )
     (alignEventWithMaybe Just (updated d) e)
+
+data BNW = B | W
+
+instance IsStyle BNW where
+  getSGRs B =
+    [ SetRGBColor Foreground black
+    , SetRGBColor Background white
+    ]
+  getSGRs W =
+    [ SetRGBColor Foreground white
+    , SetRGBColor Background black
+    ]
+  blankStyle = B
