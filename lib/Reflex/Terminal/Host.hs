@@ -16,8 +16,8 @@ import Reflex.Host.Headless
 import Reflex.Network
 import Reflex.Terminal.Context
 import Reflex.Terminal.Image
+import Reflex.Terminal.Paint
 import Reflex.Terminal.Prelude
-import Reflex.Terminal.Style
 import System.Console.ANSI
 import System.Console.Input
 import System.Console.Terminal.Size qualified as TS
@@ -26,7 +26,7 @@ import System.Posix
 import System.Posix.Signals.Exts
 
 runTerminal ::
-  (IsStyle s) =>
+  (IsPaint s) =>
   ( forall t r m.
     ( MonadHeadlessApp t m
     , MonadReader r m

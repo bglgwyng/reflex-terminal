@@ -22,8 +22,8 @@ import Data.Traversable
 import Reflex
 import Reflex.Network
 import Reflex.Terminal.Context (HasSize (..))
+import Reflex.Terminal.Paint
 import Reflex.Terminal.Prelude
-import Reflex.Terminal.Style
 
 data Span s = Span {style :: s, text :: T.Text, width :: Int} deriving (Functor, Show)
 
@@ -32,7 +32,7 @@ pattern MkSpan{style, text} <- Span{text, style}
   where
     MkSpan style text = Span{text, width = foldl' ((. wcwidth) . (+)) 0 (T.unpack text), style}
 
-blank :: (IsStyle s) => Int -> Span s
+blank :: (IsPaint s) => Int -> Span s
 blank length = MkSpan{style = blankStyle, text = T.replicate length " "}
 
 type Image t s = Dynamic t [Dynamic t [(Span s)]]
@@ -67,7 +67,7 @@ box char style body = do
 -- TODO: add clipping
 horizontal ::
   forall t m s k.
-  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsStyle s) =>
+  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsPaint s) =>
   Dynamic t (M.Map k (Int, m ((Image t s)))) -> m ((Image t s))
 horizontal dChildren = do
   (dHeight, dWidth) <- askSize
@@ -93,7 +93,7 @@ horizontal dChildren = do
 -- TODO: add clipping
 vertical ::
   forall t m s k.
-  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsStyle s) =>
+  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsPaint s) =>
   Dynamic t (M.Map k (Int, m (Image t s))) -> m (Image t s)
 vertical dChildren = do
   (dHeight, dWidth) <- askSize
