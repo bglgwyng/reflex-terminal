@@ -93,6 +93,7 @@ executable demo
     attoparsec,
     base ^>=4.20.2.0,
     bytestring,
+    colour,
     conduit,
     conduit-extra,
     constraints,
