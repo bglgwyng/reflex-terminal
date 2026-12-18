@@ -35,7 +35,7 @@ pattern MkSpan{style, text} <- Span{text, style}
 blank :: (IsPaint s) => Int -> Span s
 blank length = MkSpan{style = blankStyle, text = T.replicate length " "}
 
-type Image t s = Dynamic t [Dynamic t [(Span s)]]
+type Image t s = Dynamic t [Dynamic t [Span s]]
 
 mapStyle :: (Reflex t) => (s -> s') -> Image t s -> Image t s'
 mapStyle = fmap . fmap . fmap . fmap . fmap
@@ -52,14 +52,12 @@ box char style body = do
 
   first
     ( fmap
-        ( ( --
-            (horizontalBar `cons`)
-              <$> (fmap . fmap)
-                ( (MkSpan{style, text = T.singleton char} `cons`)
-                    . (`snoc` MkSpan{style, text = T.singleton char})
-                )
-                <&> (`snoc` horizontalBar)
-          )
+        ( (horizontalBar `cons`)
+            <$> (fmap . fmap)
+              ( (MkSpan{style, text = T.singleton char} `cons`)
+                  . (`snoc` MkSpan{style, text = T.singleton char})
+              )
+              <&> (`snoc` horizontalBar)
         )
     )
     <$> localSize (dHeight - 2, dWidth - 2) body
@@ -68,17 +66,15 @@ box char style body = do
 horizontal ::
   forall t m s k.
   (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsPaint s) =>
-  Dynamic t (M.Map k (Int, m ((Image t s)))) -> m ((Image t s))
+  Dynamic t (M.Map k (Int, m (Image t s))) -> m (Image t s)
 horizontal dChildren = do
   (dHeight, dWidth) <- askSize
 
-  let build :: M.Map k (Int, m ((Image t s))) -> m (Image t s)
+  let build :: M.Map k (Int, m (Image t s)) -> m (Image t s)
       build children =
-        do
-          (`concatHorizontal` dPadding)
-            . foldr1 concatHorizontal
-            <$> for (M.elems children) \(width, child) -> do
-              localSize ((dHeight, pure width)) child
+        (`concatHorizontal` dPadding)
+          . foldr1 concatHorizontal
+          <$> for (M.elems children) \(width, child) -> localSize (dHeight, pure width) child
        where
         bodyWidth = sum $ fst <$> M.elems children
         dPadWidth = dWidth - pure bodyWidth
@@ -98,13 +94,12 @@ vertical ::
 vertical dChildren = do
   (dHeight, dWidth) <- askSize
 
-  let build :: M.Map k (Int, m ((Image t s))) -> m (Image t s)
-      build children = do
+  let build :: M.Map k (Int, m (Image t s)) -> m (Image t s)
+      build children =
         (<> dPadding)
           . fmap join
           . distributeListOverDyn
-          <$> for (M.elems children) \(height, child) -> do
-            localSize ((pure height, dWidth)) child
+          <$> for (M.elems children) \(height, child) -> localSize (pure height, dWidth) child
        where
         bodyHeight = sum $ fst <$> M.elems children
         dPadHeight = dHeight - pure bodyHeight
