@@ -65,7 +65,7 @@ box char style body = do
 -- TODO: add clipping
 horizontal ::
   forall t m s k.
-  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsPaint s) =>
+  (Reflex t, HasSize t m, MonadHold t m, Adjustable t m, IsPaint s) =>
   Dynamic t (M.Map k (Int, m (Image t s))) -> m (Image t s)
 horizontal dChildren = do
   (dHeight, dWidth) <- askSize
@@ -89,7 +89,7 @@ horizontal dChildren = do
 -- TODO: add clipping
 vertical ::
   forall t m s k.
-  (Reflex t, HasSize t m, MonadHold t m, NotReady t m, PostBuild t m, Adjustable t m, IsPaint s) =>
+  (Reflex t, HasSize t m, MonadHold t m, Adjustable t m, IsPaint s) =>
   Dynamic t (M.Map k (Int, m (Image t s))) -> m (Image t s)
 vertical dChildren = do
   (dHeight, dWidth) <- askSize
