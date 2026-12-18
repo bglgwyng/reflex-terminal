@@ -27,6 +27,9 @@ common languages
     OverloadedRecordDot
     OverloadedStrings
 
+  build-depends:
+    base ^>=4.21.3.0
+
 library
   import: warnings, languages
   hs-source-dirs: lib
@@ -47,7 +50,6 @@ library
   build-depends:
     ansi-terminal,
     attoparsec,
-    base ^>=4.20.2.0,
     bytestring,
     colour,
     conduit,
@@ -75,7 +77,6 @@ library terminal-input
 
   build-depends:
     attoparsec,
-    base ^>=4.20.2.0,
     bytestring,
     conduit,
     conduit-extra,
@@ -92,13 +93,13 @@ executable demo
   build-depends:
     ansi-terminal,
     attoparsec,
-    base ^>=4.20.2.0,
     bytestring,
     colour,
     conduit,
     conduit-extra,
     constraints,
     containers,
+    dependent-map,
     fingertree,
     mtl,
     reflex,
@@ -118,7 +119,6 @@ executable terminal-input-demo
     -rtsopts
 
   build-depends:
-    base ^>=4.20.2.0,
     bytestring,
     conduit,
     conduit-extra,
